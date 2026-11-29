@@ -34,6 +34,22 @@ PAGES_URL = f"https://{GH_USER}.github.io/{GH_REPO}/"
 # 已知新闻源（手动维护，作为基础数据）
 MANUAL_SOURCES = [
     {
+        "source": "DAkkS（德国认可机构）",
+        "url": "https://www.dakks.de/en/news/dakks-transition-plan-for-din-en-iso-9001-2026.html",
+        "title": "德国 DAkkS 明确 ISO 9001:2026 认可转换路径 — 以文件评审为主，即日起受理转换申请",
+        "summary": "德国认可机构 DAkkS 于 2026-11-25 发布技术通告，公布针对 DIN EN ISO 9001:2026 的认可转换安排：已获 DAkkS 认可的合格评定机构（CAB）须提交「扩大认可范围」的变更申请，并附差距分析与证明已实施修订要求的清晰证据；DAkkS 以提交文件为基础进行转换评审（document review），通常无需现场评审，评审中如有疑问可要求补充证据或文件；评审由已按 DIN EN ISO 9001:2026 培训的 DAkkS 评审员执行。转换申请现已可提交，已提交的正在处理；CAB 须在 2029-09-30 前完成其客户的证书转换。实务含义：德国路径的转换成本主要落在文件（差距分析+实施证据）而非现场人日；对德资或在德认证客户，选择已获 DAkkS 转换决定的认证机构可缩短新版证书的等待时间；同时仍受「认证机构自身认可转换完成前不得签发新版认可证书」这一普遍约束。",
+        "date": "2026-11-25",
+        "tags": ["official", "transition"]
+    },
+    {
+        "source": "Inmetro/Cgcre（巴西认可机构）",
+        "url": "https://www.gov.br/inmetro/pt-br/assuntos/acreditacao-reconhecimento-bpl/comunicados/dicor-alerta/2026/oficio-circular-18-orientacao-para-transicao-da-norma-iso-9001-2026.pdf",
+        "title": "巴西 Inmetro 第 18/2026 号通函 — 认证机构须在 2027-06-30 前于 Orquestra 系统提交转换声明",
+        "summary": "巴西国家计量、质量与技术研究院（Inmetro）认可协调处（Cgcre/Dicor）于 2026-10-27 发布第 18/2026 号通函，面向获 Cgcre 认可的质量管理体系认证机构给出 ISO 9001:2026 转换指引：认证机构须遵循 Global ACI-TECH-3-TR 2029-09-30 (M) 第 5.2 条「合格评定机构行动与流程」，并按该文件附录 A 模板提交转换声明及支撑证据；须在 2027-06-30 前通过 Orquestra 系统启动适格（Adequação）流程并上传声明与证据；Cgcre/Dicor 完成文件分析后于 2027-09-30 前作出决定，只有证实转换行动全部落实才给出有利决定并换发认可证书。转换完成后，Cgcre 将以 ISO 9001:2026 为基础开展办公室评审与见证评审：办公室评审核查转换条款的实施情况（含获证客户的转换进度）；认证机构在新版下的首次认证审核须通报 Cgcre，以判断是否需安排见证，确保在 2029-09-30 转换期结束前至少完成一次新版见证评审。不打算转换的机构须主动告知。实务含义：巴西路径把「客户转换进度」纳入对认证机构的监督，出口巴西或与巴西供应商互认时，可要求对方出示其在 Orquestra 中的转换状态。",
+        "date": "2026-10-27",
+        "tags": ["official", "transition"]
+    },
+    {
         "source": "BASEC（英国认证机构）",
         "url": "https://www.basec.org.uk/news/2026/11/4/iso-90012026-iso-140012026-transition-update/",
         "title": "英国 BASEC 过渡方案：2027 年起监督审核内嵌差距分析，客户不额外增加审核工时",
