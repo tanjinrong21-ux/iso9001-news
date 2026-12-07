@@ -16,6 +16,7 @@ ISO 9001 News — 自动部署流水线
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -434,23 +435,47 @@ def git_commit_and_push(dry_run=False, no_push=False):
     # Push —— 第一次走 git 配置（可能含本地代理 127.0.0.1:3067）
     # 若失败（典型原因：Karing 代理未启动，见 2026-09-19 事故），
     # 自动回退为「直连」再试一次（白天 GitHub 可直连），避免 commit 静默堆积。
-    attempts = [
-        (["git", "push", "origin", "main"], 30, "配置代理"),
-        (["git", "-c", "http.proxy=", "-c", "https.proxy=", "push", "origin", "main"], 90, "直连回退"),
-    ]
-    last_err = ""
-    for cmd, tmo, label in attempts:
+    env_direct = dict(os.environ)
+    for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"):
+        env_direct.pop(k, None)
+    env_direct["NO_PROXY"] = "*"
+    env_direct["no_proxy"] = "*"
+    attempts = []
+    # 代理端口没在监听（Karing 未开）就别白等 30s
+    proxy_cfg = subprocess.run(["git", "config", "--get", "http.proxy"],
+                               capture_output=True, text=True).stdout.strip()
+    proxy_alive = False
+    if proxy_cfg:
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=tmo)
+            hostport = proxy_cfg.split("://")[-1].rstrip("/")
+            host, port = hostport.rsplit(":", 1)
+            with socket.create_connection((host, int(port)), timeout=1.5):
+                proxy_alive = True
+        except Exception:
+            proxy_alive = False
+    if proxy_alive:
+        attempts.append((["git", "push", "origin", "main"], 60, "配置代理", None))
+    else:
+        log(f"ℹ️ 代理 {proxy_cfg or '(未配置)'} 未监听，直接走直连")
+    # 直连重试 3 次：GitHub 443 时通时不通（2026-12-07 实测）
+    for n in range(1, 4):
+        attempts.append((["git", "-c", "http.proxy=", "-c", "https.proxy=", "push", "origin", "main"],
+                         90, f"直连第{n}次", env_direct))
+    last_err = ""
+    for cmd, tmo, label, env in attempts:
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=tmo, env=env)
         except subprocess.TimeoutExpired:
             last_err = f"{label} 超时({tmo}s)"
             log(f"⚠️ Push {last_err}，重试...")
+            time.sleep(10)
             continue
         if result.returncode == 0:
             log(f"✅ Push 成功（{label}）")
             return True
         last_err = result.stderr.strip()
         log(f"⚠️ Push 失败（{label}）: {last_err[:200]}")
+        time.sleep(10)
 
     log(f"❌ Push 全部失败: {last_err[:200]}")
     log("   本地 commit 未丢失，下次运行会一并推送")
