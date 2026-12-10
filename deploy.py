@@ -404,6 +404,108 @@ def generate_html(news_data):
     return True
 
 
+GH_IP_OVERRIDES = {
+    # 2026-12-10 实测：本网络 github.com 的 DNS 答案 20.247.166.64 不可达（TCP 443 超时），
+    # 而 20.205.243.166 可通；api.github.com 正常。故不改系统 hosts（需提权），
+    # 改用本地 CONNECT 代理把 github.com 强制指向可用边缘 IP（保持 SNI=github.com）。
+    "github.com": ["20.205.243.166", "140.82.114.5"],
+}
+
+
+def _start_ip_override_proxy():
+    """启动本地 CONNECT 代理（仅本进程内），返回 (port, shutdown_callable) 或 (None, None)。"""
+    try:
+        import select
+        import threading
+
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(20)
+        port = srv.getsockname()[1]
+
+        def _connect(host, hport):
+            ips = GH_IP_OVERRIDES.get(host)
+            if not ips:
+                return socket.create_connection((host, hport), timeout=10)
+            last = None
+            for ip in ips:
+                try:
+                    return socket.create_connection((ip, hport), timeout=10)
+                except Exception as e:
+                    last = e
+            raise last
+
+        def _pump(a, b):
+            try:
+                while True:
+                    r, _, _ = select.select([a, b], [], [], 60)
+                    if not r:
+                        break
+                    for s in r:
+                        data = s.recv(65536)
+                        if not data:
+                            return
+                        (b if s is a else a).sendall(data)
+            except Exception:
+                pass
+            finally:
+                for s in (a, b):
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+
+        def _handle(conn):
+            try:
+                buf = b""
+                while b"\r\n\r\n" not in buf:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        conn.close()
+                        return
+                    buf += chunk
+                head, rest = buf.split(b"\r\n\r\n", 1)
+                parts = head.split(b"\r\n")[0].split(b" ")
+                if len(parts) < 2 or parts[0].upper() != b"CONNECT":
+                    conn.sendall(b"HTTP/1.1 405 Method Not Allowed\r\n\r\n")
+                    conn.close()
+                    return
+                target = parts[1].decode()
+                host, _, tport = target.rpartition(":")
+                up = _connect(host, int(tport or 443))
+                conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                if rest:
+                    up.sendall(rest)
+                _pump(conn, up)
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+        def _serve():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                threading.Thread(target=_handle, args=(c,), daemon=True).start()
+
+        threading.Thread(target=_serve, daemon=True).start()
+
+        def _shutdown():
+            try:
+                srv.close()
+            except Exception:
+                pass
+
+        return port, _shutdown
+    except Exception as e:
+        log(f"⚠️ IP 兜底代理启动失败: {e}")
+        return None, None
+
+
 def git_commit_and_push(dry_run=False, no_push=False):
     """提交并推送。"""
     if dry_run:
@@ -476,6 +578,28 @@ def git_commit_and_push(dry_run=False, no_push=False):
         last_err = result.stderr.strip()
         log(f"⚠️ Push 失败（{label}）: {last_err[:200]}")
         time.sleep(10)
+
+    # 兜底：本网络下 github.com 的 DNS 答案可能不可达（2026-12-10 实测），
+    # 起一个进程内 CONNECT 代理把 github.com 强制指向可用边缘 IP 再试一次。
+    port, shutdown = _start_ip_override_proxy()
+    if port:
+        proxy_url = f"http://127.0.0.1:{port}"
+        log(f"🩺 启用 IP 兜底代理 {proxy_url}（github.com → {GH_IP_OVERRIDES['github.com'][0]}）")
+        try:
+            result = subprocess.run(
+                ["git", "-c", f"http.proxy={proxy_url}", "-c", f"https.proxy={proxy_url}",
+                 "push", "origin", "main"],
+                capture_output=True, text=True, timeout=90)
+            if result.returncode == 0:
+                log("✅ Push 成功（IP 兜底代理）")
+                return True
+            last_err = result.stderr.strip()
+            log(f"⚠️ Push 失败（IP 兜底代理）: {last_err[:200]}")
+        except subprocess.TimeoutExpired:
+            last_err = "IP 兜底代理 超时(90s)"
+            log(f"⚠️ Push {last_err}")
+        finally:
+            shutdown()
 
     log(f"❌ Push 全部失败: {last_err[:200]}")
     log("   本地 commit 未丢失，下次运行会一并推送")
